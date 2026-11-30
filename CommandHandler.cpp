@@ -589,7 +589,12 @@ void _handleInvite(Client &client, const Message &message)
 	}
 	if (channel->isInviteOnly())
 	{
-		if (!channel.hasMember(fd) || !channel->isOperator(fd))
+		if (!channel->hasMemner(fd))
+		{
+			_server.sendTo(client, ":localhost 442" + user.nickname + " " + channelName + ": YYou are not on that channel");
+			return;
+		}
+		if (channel.isInviteOnly() || !channel->isOperator(fd))
 		{
 			_server.sendTo(client, "localhost 482 " + user.nickName + " " + channelName + " : You are not operator\n");
 			return ;
