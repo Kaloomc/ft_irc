@@ -194,7 +194,7 @@ void CommandHandler::_checkRegistration(Client &client)
 
 void CommandHandler::_broadcast(
     Channel &channel,
-    const std::string &message)
+    const std::string &msg)
 {
     const std::map<int, bool> &members = channel.getMembers();
 
@@ -205,7 +205,7 @@ void CommandHandler::_broadcast(
             _server._clients.find(it->first);
 
         if (clientIt != _server._clients.end())
-            _server.sendTo(*clientIt->second, message);
+            _server.sendTo(*clientIt->second, msg);
     }
 }
 
@@ -242,11 +242,10 @@ void CommandHandler::_handleJoin(Client &client, const Message &msg)
         }
     }
     std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
-    if (channelIt->second == _channels.end())
+    if (channelIt == _channels.end())
     {
         Channel *newChannel = new Channel(channelName);
         _channels[channelName] = newChannel;
-        channelIt->second = _channels.find(channelName);
         newChannel->addMember(fd);
         newChannel->addOperator(fd);
     }
@@ -291,7 +290,7 @@ void CommandHandler::_handleJoin(Client &client, const Message &msg)
             names += " ";
         if (it->second)
             names += "@";
-        names +=memberIt->second.nickName;
+        names +=memberIt->second.nickname;
     }
     _server.sendTo(client, ":localhost 353 " + user.nickname + " = " + channelName + " :" + names + "\r\n");
     _server.sendTo(client, ":localhost 366 " + user.nickname + " " + channelName + " :End of /NAMES list\r\n");
@@ -343,7 +342,7 @@ void CommandHandler::_handlePart(Client &client, const Message &msg)
     }
     const std::string &channelName = msg.parameters[0];
     std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
-    if (channelIt == _channel.end())
+    if (channelIt == _channels.end())
     {
         _server.sendTo(client, ":localhost 403 " + user.nickname + " " + channelName + " : No such channel\n");
         return;
@@ -354,7 +353,7 @@ void CommandHandler::_handlePart(Client &client, const Message &msg)
         _server.sendTo(client, ":localhost 442 " + user.nickname + channelName + " : You are not in that channel\n");
         return;
     }
-    std::string prefix = user.nickname + "!" + user.userName + "@localhost";
+    std::string prefix = user.nickname + "!" + user.username + "@localhost";
     std::string partMessage = ":" + prefix + " PART " + channelName;
     if (msg.hasTrailing)
         partMessage += " :" + msg.trailing;
@@ -368,7 +367,7 @@ void CommandHandler::_handlePart(Client &client, const Message &msg)
     }
 }
 
-void CommandHandler::_handlePrivmsg(Client &client, const Message &message)
+void CommandHandler::_handlePrivmsg(Client &client, const Message &msg)
 {
     int fd = client.getFd();
     std::map<int, IrcUser>::iterator userIt = _users.find(fd);
@@ -383,12 +382,13 @@ void CommandHandler::_handlePrivmsg(Client &client, const Message &message)
         _server.sendTo(client, ":localhost 411 " + user.nickname + " : No recipient given(PRIVMSG)\n");
         return;
     }
-    if (!msg.hasTrailingf || msg.trailing.empty())
+    if (!msg.hasTrailing || msg.trailing.empty())
     {
          _server.sendTo(client, ":localhost 412 " + user.nickname + " : No text to send\n");
         return;
     }
-    std::string prefix = user.nickname + "!" + user.userName + "@localhost";
+	const std::string &target = msg.parameters[0];
+    std::string prefix = user.nickname + "!" + user.username + "@localhost";
     std::string output = ":" + prefix + " PRIVMSG " + target + " :" + msg.trailing + "\n";
     if (!target.empty() && target[0] == '#')
     {
@@ -398,47 +398,47 @@ void CommandHandler::_handlePrivmsg(Client &client, const Message &message)
             _server.sendTo(client, ":localhost 403 " + user.nickname + " " + target +" : No such channel\n");
             return;
         }
-    }
-    Channel *channel = channelIt->second;
-    if (!channel.hasMember(fd))
-    {
-        _server.sendTo(client, ":localhost 404 " + user.nickname + " " + target + " : Cannot send to channel\n");
-        return;
-    }
-    const std::map<int, bool> &members = channel->getMembers();
-    for (std::map<int, bool>::const_iterator it = members.begin(); it != members.end(); it++)
-    {
-        if (it->first == fd)
-            continue;
-        std::map<int, Client *>::iterator clientIt = _server._clients.find(it->first);
-        if(clientIt != _server._client.end())
-            _server.sendTo(*clientIt->second, output);
-    }
+    	Channel *channel = channelIt->second;
+    	if (!channel->hasMember(fd))
+    	{
+       		_server.sendTo(client, ":localhost 404 " + user.nickname + " " + target + " : Cannot send to channel\n");
+        	return;
+    	}
+    	const std::map<int, bool> &members = channel->getMembers();
+    	for (std::map<int, bool>::const_iterator it = members.begin(); it != members.end(); it++)
+    	{
+        	if (it->first == fd)
+            	continue;
+        	std::map<int, Client *>::iterator clientIt = _server._clients.find(it->first);
+        	if(clientIt != _server._clients.end())
+            	_server.sendTo(*clientIt->second, output);
+    	}
+	}
     return;
 }
 
-void CommandHandler::_handlePing(Client client, const Message &message)
+void CommandHandler::_handlePing(Client client, const Message &msg)
 {
-    if (msg.parameters.empty() && !msg.hastrailing)
+    if (msg.parameters.empty() && !msg.hasTrailing)
     {
         _server.sendTo(client, ":localhost 409 : No origin specified\n");
         return;
     }
     std::string token;
     if (!msg.parameters.empty())
-        token = parameters[0];
+        token = msg.parameters[0];
     else
         token = msg.trailing;
     _server.sendTo(client, ":localhost PING localhost :" + token + "\n");
 }
 
-void CommandHandler::_handlePong(Client &client, const Message message)
+void CommandHandler::_handlePong(Client &client, const Message &msg)
 {
     (void)client;
-    (void)message;
+    (void)msg;
 }
 
-void CommandHandler::_handleQuit(Client &client, const Message &message)
+void CommandHandler::_handleQuit(Client &client, const Message &msg)
 {
     int fd = client.getFd();
     std::map<int, IrcUser>::iterator userIt = _users.find(fd);
@@ -451,13 +451,13 @@ void CommandHandler::_handleQuit(Client &client, const Message &message)
     std::string reason = "Client Quit";
     if (msg.hasTrailing && !msg.trailing.empty())
         reason = msg.trailing;
-    std::string prefix = user.nickname + "!" + user.userName + "@localhost";
+    std::string prefix = user.nickname + "!" + user.username + "@localhost";
     std::string quitMessage = prefix + " QUIT " + reason + "\n";
     std::set<int> recipients;
-    for(std::map<std::string, Channel *>::iterator it = _channel.begin(); it != _channel.end(); it++)
+    for(std::map<std::string, Channel *>::iterator it = _channels.begin(); it != _channels.end(); it++)
     {
         Channel *channel = it->second;
-        if( !channel->hasMembers(fd))
+        if( !channel->hasMember(fd))
             continue;
         const std::map<int, bool> &members = channel->getMembers();
         for(std::map<int, bool>::const_iterator member = members.begin(); member != members.end(); member++)
@@ -470,13 +470,13 @@ void CommandHandler::_handleQuit(Client &client, const Message &message)
     {
         std::map<int, Client *>::const_iterator clientIt = _server._clients.find(*it);
         if (clientIt != _server._clients.end())
-            _server.sendTo(*client->second, quitMessage);
+            _server.sendTo(*clientIt->second, quitMessage);
     }
     removeClient(fd);
     _quitRequested.insert(fd);
 }
 
-bool CommandHandler::souldDisconect(int fd) const
+bool CommandHandler::shouldDisconnect(int fd) const
 {
     return _quitRequested.find(fd) != _quitRequested.end();
 }
@@ -497,15 +497,15 @@ void CommandHandler::_handleKick(Client &client, const Message &msg)
         return;
     }
     const std::string &channelName = msg.parameters[0];
-    const std::string &targetKick = msg.parameters[1];
-    std::map<std::string, Channel *>::iterator channelIt = _channel.find(channelName);
-    if (channelIt == _channel.end())
+    const std::string &targetNick = msg.parameters[1];
+    std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
+    if (channelIt == _channels.end())
     {
         _server.sendTo(client, ":localhost 403 " + user.nickname + " " + channelName + " : No such channel\n");
         return;
     }
     Channel *channel = channelIt->second;
-    if (!channel->hasmember(fd))
+    if (!channel->hasMember(fd))
     {
         _server.sendTo(client, ":localhost 442 " + user.nickname + " " + channelName + " : You are not in that channel\n");
         return;
@@ -516,15 +516,15 @@ void CommandHandler::_handleKick(Client &client, const Message &msg)
         return;
     }
     int targetFd = -1;
-    for (std::map<int, IrcUser>::const_iterator it = _user.begin(); it != _user.end(); it++)
+    for (std::map<int, IrcUser>::const_iterator it = _users.begin(); it != _users.end(); it++)
     {
-        if (it->second.registered && second->nickName == targetNick) //peut etre case sensitive
+        if (it->second.registered && it->second.nickname == targetNick) //peut etre case sensitive
         {
             targetFd = it->first;
             break;
         }
     }
-    if (targetId == -1)
+    if (targetFd == -1)
     {
         _server.sendTo(client, ":localhost 401 " + user.nickname + " " + targetNick + " : No such nickName\n");
         return;
@@ -545,7 +545,7 @@ void CommandHandler::_handleKick(Client &client, const Message &msg)
     }
 }
 
-void CommandHandler::_handleInvite(Client &client, const Message &message)
+void CommandHandler::_handleInvite(Client &client, const Message &msg)
 {
     int fd = client.getFd();
     std::map<int, IrcUser>::iterator userIt = _users.find(fd);
@@ -557,33 +557,33 @@ void CommandHandler::_handleInvite(Client &client, const Message &message)
     IrcUser &user = userIt->second;
     if (msg.parameters.size() < 2)
     {
-        _server.sendTo(client, ":localhost 461 " + user.nickname + " KICK : Not enouogh parameters\n");
+        _server.sendTo(client, ":localhost 461 " + user.nickname + " KICK : Not enough parameters\n");
         return;
     }
-	const std::string &targetNick = message.parameters[0];
-	const std::string &channelName = message.parameters[1];
+	const std::string &targetNick = msg.parameters[0];
+	const std::string &channelName = msg.parameters[1];
 	int targetFd = -1;
-    for (std::map<int, IrcUser>const_iterator it = _user.begin(); it != _user.end(); it++)
+    for (std::map<int, IrcUser>const_iterator it = _users.begin(); it != _users.end(); it++)
     {
-        if (it->second.registered && second->nickName == targetNick) //peut etre case sensitive
+        if (it->second.registered && it->second.nickname == targetNick) //peut etre case sensitive
         {
             targetFd = it->first;
             break;
         }
     }
-    if (targetId == -1)
+    if (targetFd == -1)
     {
         _server.sendTo(client, ":localhost 401 " + user.nickname + " " + targetNick + " : No such nickName\n");
         return;
     }
-	std::map<std::string, Channel *>::iterator channelIt = _channel.find(channelName);
-	if (channelIt == _channel.end())
+	std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
+	if (channelIt == _channels.end())
     {
         _server.sendTo(client, ":localhost 403 " + user.nickname + " " + channelName + " : No such channel\n");
         return;
     }
-	Channel &channel = channelIt->second;
-	if (channel.hasMember(targetFd))
+	Channel *channel = channelIt->second;
+	if (channel->hasMember(targetFd))
 	{
 		_server.sendTo(client, "localhost 443 " + user.nickname + " " + targetNick + " " + channelName + " : Is already on the channel\n");
 		return ;
@@ -595,7 +595,7 @@ void CommandHandler::_handleInvite(Client &client, const Message &message)
 			_server.sendTo(client, ":localhost 442" + user.nickname + " " + channelName + ": You are not on that channel");
 			return;
 		}
-		if (channel.isInviteOnly() || !channel->isOperator(fd))
+		if (channel->isInviteOnly() || !channel->isOperator(fd))
 		{
 			_server.sendTo(client, "localhost 482 " + user.nickname + " " + channelName + " : You are not operator\n");
 			return ;
@@ -603,15 +603,15 @@ void CommandHandler::_handleInvite(Client &client, const Message &message)
 	}
 	channel->addInvitation(targetFd);
 	_server.sendTo(client, "localhost 341 " + user.nickname + " " + targetNick + " " + channelName + "\n");
-	std::map<int, Client *>::iterator targetIt = _server._client.find(targetFd);
-	if (targetIt != _server._client.end())
+	std::map<int, Client *>::iterator targetIt = _server._clients.find(targetFd);
+	if (targetIt != _server._clients.end())
 	{
 		std::string prefix = user.nickname + "!" + user.username + "@localhost";
 		_server.sendTo(*targetIt->second,  ":" + prefix + " INVITE " + targetNick + " :" + channelName + "\n");
 	}
 }
 
-void CommandHandler::_handleTopic(Client &client, const Message &message)
+void CommandHandler::_handleTopic(Client &client, const Message &msg)
 {
     int fd = client.getFd();
     std::map<int, IrcUser>::iterator userIt = _users.find(fd);
@@ -623,18 +623,18 @@ void CommandHandler::_handleTopic(Client &client, const Message &message)
     IrcUser &user = userIt->second;
     if (msg.parameters.size() < 2)
     {
-        _server.sendTo(client, ":localhost 461 " + user.nickname + " TOPIC : Not enouogh parameters\n");
+        _server.sendTo(client, ":localhost 461 " + user.nickname + " TOPIC : Not enough parameters\n");
         return;
     }
-	const std::string &channelName = message.parameters[0];
+	const std::string &channelName = msg.parameters[0];
 	std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
-	if(channelIt == _channel.end())
+	if(channelIt == _channels.end())
     {
         _server.sendTo(client, ":localhost 403 " + user.nickname + " " + channelName + " : No such channel\n");
         return;
     }
 	Channel *channel = channelIt->second;
-	if (!message.hasTrailing)
+	if (!msg.hasTrailing)
 	{
 		if (!channel->hasTopic())
 		{
@@ -657,10 +657,10 @@ void CommandHandler::_handleTopic(Client &client, const Message &message)
         _server.sendTo(client, ":localhost 482 " + user.nickname + " " + channelName + " :You're not channel operator\n");
         return;
     }
-	if (message.hasTrailing.empty())
+	if (msg.trailing.empty())
 		channel->clearTopic();
 	else
-		channel->setTopic(messag.trailing);
+		channel->setTopic(msg.trailing);
 	std::string prefix = user.nickname + "!" + user.username + "@localhost";
     std::string output = ":" + prefix + " TOPIC " + channelName + " :" + msg.trailing + "\r\n";
     _broadcast(*channel, output);
@@ -678,12 +678,12 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 	IrcUser &user = userIt->second;
     if (msg.parameters.empty())
     {
-        _server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enouogh parameters\n");
+        _server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enough parameters\n");
         return;
     }
-	const std::string &channelName = message.parameters[0];
-	std::map<std::string, Channel *>::iterator channelIt = _channel.find(channelName);
-	if(channelIt == _channel.end())
+	const std::string &channelName = msg.parameters[0];
+	std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
+	if(channelIt == _channels.end())
     {
         _server.sendTo(client, ":localhost 403 " + user.nickname + " " + channelName + " : No such channel\n");
         return;
@@ -718,7 +718,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 	}
 	if (msg.parameters.size() < 2)
 	{
-        _server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enouogh parameters\n");
+        _server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enough parameters\n");
         return;
 	}
 	if (!channel->hasMember(fd) || !channel->isOperator(fd))
@@ -767,7 +767,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 			{
 				if (argIndex >= args.size())
 				{
-					_server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enouogh parameters\n");
+					_server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enough parameters\n");
 					continue;
 				}
 				argument = args[argIndex++];
@@ -780,7 +780,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 			{
 				if (argIndex >= args.size())
 				{
-					_server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enouogh parameters\n");
+					_server.sendTo(client, ":localhost 461 " + user.nickname + " MODE : Not enough parameters\n");
 					continue;
 				}
 				argIndex++;
@@ -799,7 +799,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
                 }
 				argument = args[argIndex++];
 				bool validNumber = !argument.empty();
-				for(j = 0; j < argument.size(); j++)
+				for(std::size_t j = 0; j < argument.size(); j++)
 				{
 					if (!std::isdigit(static_cast<unsigned char>(argument[j])))
 					{
@@ -814,7 +814,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 				unsigned long value = std::strtoul(argument.c_str(), &end, 10);
 				if (errno == ERANGE || end == argument.c_str() || *end != '\0' || value == 0)
 					continue;
-				channel->setUserLimit(static_cast<size_t>(value));
+				channel->setUserLimit(static_cast<std::size_t>(value));
 				output = ":" + prefix + " MODE " + channelName + " +l " + argument + "\n";
 			}
 			else
@@ -830,9 +830,9 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 				_server.sendTo(client, ":localhost 461 " + user.nickname + " MODE :Not enough parameters\r\n");
 				continue;
 			}
-			arguments = args[argIndex++];
-			int targerFd =-1;
-			for (std::map<int, IrcUser *>::const_iterator it = _user.begin(); it != _user.end(), it++)
+			argument = args[argIndex++];
+			int targetFd =-1;
+			for (std::map<int, IrcUser>::const_iterator it = _users.begin(); it != _users.end(); it++)
 			{
 				if (it ->second.registered && it->second.nickname == argument)
 				{
