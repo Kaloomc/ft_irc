@@ -21,9 +21,8 @@ CommandHandler::CommandHandler(Server &server): _server(server)
 {
 }
 
-CommandHandler::CommandHandler(const CommandHandler& other)
+CommandHandler::CommandHandler(const CommandHandler& other): _server(other._server), _users(other._users), _channels(other._channels), _quitRequested(other._quitRequested)
 {
-    *this = other;
 }
 
 CommandHandler& CommandHandler::operator=(const CommandHandler& other)
@@ -38,9 +37,6 @@ CommandHandler& CommandHandler::operator=(const CommandHandler& other)
     return *this;
 }
 
-CommandHandler::~CommandHandler()
-{
-}
 
 
 void CommandHandler::execute(Client &client, const std::string &line)
@@ -737,7 +733,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 	for( int i = 0; i < modeString.size(); i++)
 	{
 		char mode = modeString[i];
-		if (mode == 'r')
+		if (mode == '+')
 		{
 			adding = true;
 			continue;
