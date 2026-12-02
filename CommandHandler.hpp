@@ -16,7 +16,7 @@
 # include <set>
 # include "parsing.hpp"
 # include "IrcUser.hpp"
-#include "Channel.hpp"
+# include "Channel.hpp"
 class Client;
 class Server;
 
@@ -45,7 +45,7 @@ class CommandHandler
 		void _handleMode(Client &client, const Message &message);
 
     public:
-        // CommandHandler();
+        CommandHandler();
         CommandHandler(const CommandHandler& other);
         CommandHandler& operator=(const CommandHandler& other);
         ~CommandHandler();
