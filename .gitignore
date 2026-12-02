@@ -1,2 +1,5 @@
-
 compile_commands.json
+obj/
+ircserv
+ircserv_stub
+a.out
