@@ -2,7 +2,6 @@
 #define CHANNEL_HPP
 # include <string>
 # include <map>
-# include "CommandHandler.hpp"
 # include <set>
 # include <cstddef>
 
