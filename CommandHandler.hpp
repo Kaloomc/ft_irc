@@ -23,7 +23,7 @@ class Server;
 class CommandHandler
 {
     private:
-		Server &_server;
+		Server *_server;
 		std::map<int, IrcUser> _users;
 		std::map<std::string, Channel *> _channels;
 
