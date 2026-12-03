@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <algorithm>
+#include <limits>
 
 
 CommandHandler::CommandHandler(): _server(NULL) //je ne peux pas l'utiliser sans le constructeur par default de server il me semble
@@ -525,7 +526,7 @@ void CommandHandler::_handleQuit(Client &client, const Message &msg)
     if (msg.hasTrailing && !msg.trailing.empty())
         reason = msg.trailing;
     std::string prefix = user.nickname + "!" + user.username + "@localhost";
-    std::string quitMessage = prefix + " QUIT :" + reason + "\n";
+    std::string quitMessage = ":" + prefix + " QUIT :" + reason + "\r\n";
     std::set<int> recipients;
     for(std::map<std::string, Channel *>::iterator it = _channels.begin(); it != _channels.end(); it++)
     {
@@ -591,7 +592,7 @@ void CommandHandler::_handleKick(Client &client, const Message &msg)
     int targetFd = -1;
     for (std::map<int, IrcUser>::const_iterator it = _users.begin(); it != _users.end(); it++)
     {
-        if (it->second.registered && it->second.nickname == targetNick) //peut etre case sensitive
+        if (it->second.registered && toLower(it->second.nickname) == toLower(targetNick)) 
         {
             targetFd = it->first;
             break;
@@ -608,7 +609,7 @@ void CommandHandler::_handleKick(Client &client, const Message &msg)
         return;
     }
     std::string reason = msg.hasTrailing ? msg.trailing : user.nickname;
-    std::string output = ":" + user.nickname + "!" + user.username + "@localhost KICK " + channelName + " " + targetNick + " :" + reason + "\n";
+    std::string output = ":" + user.nickname + "!" + user.username + "@localhost KICK " + channelName + " " + targetNick + " :" + reason + "\r\n";
     _broadcast(*channel, output);
     channel->removeMember(targetFd);
     if (channel->getMembers().empty())
@@ -630,7 +631,7 @@ void CommandHandler::_handleInvite(Client &client, const Message &msg)
     IrcUser &user = userIt->second;
     if (msg.parameters.size() < 2)
     {
-        _server->sendTo(client, ":localhost 461 " + user.nickname + " KICK : Not enough parameters\r\n");
+        _server->sendTo(client, ":localhost 461 " + user.nickname + " INVITE : Not enough parameters\r\n");
         return;
     }
 	const std::string &targetNick = msg.parameters[0];
@@ -638,7 +639,7 @@ void CommandHandler::_handleInvite(Client &client, const Message &msg)
 	int targetFd = -1;
     for (std::map<int, IrcUser>::const_iterator it = _users.begin(); it != _users.end(); it++)
     {
-        if (it->second.registered && it->second.nickname == targetNick) //peut etre case sensitive
+        if (it->second.registered && toLower(it->second.nickname) == toLower(targetNick))
         {
             targetFd = it->first;
             break;
@@ -658,21 +659,21 @@ void CommandHandler::_handleInvite(Client &client, const Message &msg)
 	Channel *channel = channelIt->second;
 	if (channel->hasMember(targetFd))
 	{
-		_server->sendTo(client, "localhost 443 " + user.nickname + " " + targetNick + " " + channelName + " : Is already on the channel\r\n");
+		_server->sendTo(client, ":localhost 443 " + user.nickname + " " + targetNick + " " + channelName + " : Is already on the channel\r\n");
 		return ;
 	}
 	if (!channel->hasMember(fd))
 	{
-		_server->sendTo(client, ":localhost 442" + user.nickname + " " + channelName + ": You are not on that channel");
+		_server->sendTo(client, ":localhost 442" + user.nickname + " " + channelName + ": You are not on that channel\r\n");
 		return;
 	}
 	if (channel->isInviteOnly() && !channel->isOperator(fd))
 	{
-		_server->sendTo(client, "localhost 482 " + user.nickname + " " + channelName + " : You are not operator\r\n");
+		_server->sendTo(client, ":localhost 482 " + user.nickname + " " + channelName + " : You are not operator\r\n");
 		return ;
 	}
 	channel->addInvitation(targetFd);
-	_server->sendTo(client, "localhost 341 " + user.nickname + " " + targetNick + " " + channelName + "\r\n");
+	_server->sendTo(client, ":localhost 341 " + user.nickname + " " + targetNick + " " + channelName + "\r\n");
 	std::map<int, Client *>::iterator targetIt = _server->_clients.find(targetFd);
 	if (targetIt != _server->_clients.end())
 	{
@@ -695,11 +696,6 @@ void CommandHandler::_handleTopic(Client &client, const Message &msg)
     {
 		_server.sendTo(client, ":localhost 461 * :Not enough parameters\r\n");
 		return;
-    }
-	if (msg.parameters.size() < 2)
-    {
-        _server->sendTo(client, ":localhost 461 " + user.nickname + " TOPIC : Not enough parameters\r\n");
-        return;
     }
 	const std::string &channelName = msg.parameters[0];
 	std::map<std::string, Channel *>::iterator channelIt = _channels.find(channelName);
@@ -829,7 +825,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 		if (mode == 'i')
 		{
 			channel->setInviteOnly(adding);
-			output = ":" + prefix + " MODE " + channelName + " " + sign + "i\n";
+			output = ":" + prefix + " MODE " + channelName + " " + sign + "i\r\n";
 		}
 		else if (mode == 't')
 		{
@@ -847,9 +843,12 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 				}
 				argument = args[argIndex++];
 				if (argument.empty())
-					continue;
+			    {
+			        _server->sendTo(client, ":localhost 525 " + user.nickname + " " + channelName + " :Key is empty\r\n");
+        			continue;
+    			}
 				channel->setKey(argument);
-				output = ":" + prefix + " MODE " + channelName + " +k " + argument + "\n";
+				output = ":" + prefix + " MODE " + channelName + " +k " + argument + "\r\n";
 			}
 			else
 			{
@@ -860,7 +859,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 				}
 				argIndex++;
 				channel->removeKey();
-				output = ":" + prefix + " MODE " + channelName + " -k\n";
+				output = ":" + prefix + " MODE " + channelName + " -k\r\n";
 			}
 		}
 		else if (mode == 'l')
@@ -883,19 +882,25 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 					}
 				}
 				if (!validNumber)
+				{
+    				_server->sendTo(client, ":localhost 696 " + user.nickname + " " + channelName + " l :Invalid limit\r\n");
 					continue;
+				}
 				errno = 0;
 				char *end = NULL;
 				unsigned long value = std::strtoul(argument.c_str(), &end, 10);
 				if (errno == ERANGE || end == argument.c_str() || *end != '\0' || value == 0)
+				{
+    				_server->sendTo(client, ":localhost 696 " + user.nickname + " " + channelName + " l :Invalid limit\r\n");
 					continue;
+				}
 				channel->setUserLimit(static_cast<std::size_t>(value));
-				output = ":" + prefix + " MODE " + channelName + " +l " + argument + "\n";
+				output = ":" + prefix + " MODE " + channelName + " +l " + argument + "\r\n";
 			}
 			else
 			{
 				channel->removeUserLimit();
-				output = ":" + prefix + " MODE " + channelName + " -l\n";
+				output = ":" + prefix + " MODE " + channelName + " -l\r\n";
 			}
 		}
 		else if (mode == 'o')
@@ -909,7 +914,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 			int targetFd =-1;
 			for (std::map<int, IrcUser>::const_iterator it = _users.begin(); it != _users.end(); it++)
 			{
-				if (it->second.registered && it->second.nickname == argument)
+				if (it->second.registered && toLower(it->second.nickname) == toLower(argument))
 				{
 					targetFd = it->first;//peut etre case sensitive
 					break;
@@ -929,7 +934,7 @@ void CommandHandler::_handleMode(Client &client, const Message &msg)
 				channel->addOperator(targetFd);
 			else
 				channel->removeOperator(targetFd);
-			output = ":" + prefix + " MODE " + channelName + " " + sign + "o " + argument + "\n";
+			output = ":" + prefix + " MODE " + channelName + " " + sign + "o " + argument + "\r\n";
 		}
 		else
 		{
