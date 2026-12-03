@@ -1,6 +1,6 @@
 #include "Channel.hpp"
 
-Channel::Channel()
+Channel::Channel() : _name(), _inviteOnly(false), _topicSet(false), _topicRestricted(false), _hasKey(false), _userLimit(0), _hasUserLimit(false)
 {
 }
 
@@ -17,7 +17,17 @@ Channel& Channel::operator=(const Channel& other)
 {
     if (this != &other)
     {
-        // Copier les attributs ici
+        _name = other._name;
+        _members = other._members;
+        _invited = other._invited;
+        _inviteOnly = other._inviteOnly;
+        _topic = other._topic;
+        _topicSet = other._topicSet;
+        _topicRestricted = other._topicRestricted;
+        _key = other._key;
+        _hasKey = other._hasKey;
+        _userLimit = other._userLimit;
+        _hasUserLimit = other._hasUserLimit;
     }
     return *this;
 }
