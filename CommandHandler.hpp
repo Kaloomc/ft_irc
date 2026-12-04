@@ -6,7 +6,7 @@
 /*   By: jbastiat <marvin@d42.fr>                   +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/12 15:36:08 by jbastiat          #+#    #+#             */
-/*   Updated: 2026/11/30 12:37:19 by jbastiat         ###   ########.fr       */
+/*   Updated: 2026/12/04 10:59:03 by jbastiat         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -19,6 +19,7 @@
 # include "Channel.hpp"
 class Client;
 class Server;
+class Channel;
 
 class CommandHandler
 {
